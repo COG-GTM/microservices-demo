@@ -42,12 +42,18 @@ func (f *fakeRecommendations) ListRecommendations(context.Context, *pb.ListRecom
 // fakeCatalog answers later ids first so replies arrive out of order; ids starting with "bad" fail.
 type fakeCatalog struct {
 	pb.UnimplementedProductCatalogServiceServer
-	ids   []string
-	calls atomic.Int32
+	ids         []string
+	calls       atomic.Int32
+	inFlight    atomic.Int32
+	maxInFlight atomic.Int32
 }
 
 func (f *fakeCatalog) GetProduct(_ context.Context, r *pb.GetProductRequest) (*pb.Product, error) {
 	f.calls.Add(1)
+	n := f.inFlight.Add(1)
+	defer f.inFlight.Add(-1)
+	for m := f.maxInFlight.Load(); n > m && !f.maxInFlight.CompareAndSwap(m, n); m = f.maxInFlight.Load() {
+	}
 	for i, id := range f.ids {
 		if id == r.Id {
 			time.Sleep(time.Duration(len(f.ids)-i) * 20 * time.Millisecond)
@@ -102,6 +108,9 @@ func TestGetRecommendationsKeepsOrderAndShowsFirstFour(t *testing.T) {
 	}
 	if n := cat.calls.Load(); n != 5 {
 		t.Errorf("GetProduct called %d times, want 5", n)
+	}
+	if n := cat.maxInFlight.Load(); n < 2 {
+		t.Errorf("at most %d GetProduct calls overlapped, want lookups to run concurrently", n)
 	}
 }
 
