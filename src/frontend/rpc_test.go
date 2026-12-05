@@ -87,8 +87,8 @@ func newRecommendationsFrontend(t *testing.T, ids []string) (*frontendServer, *f
 	return fe, cat
 }
 
-func TestGetRecommendationsKeepsOrderAndFetchesFirstFour(t *testing.T) {
-	fe, cat := newRecommendationsFrontend(t, []string{"p1", "p2", "p3", "p4", "bad5"})
+func TestGetRecommendationsKeepsOrderAndShowsFirstFour(t *testing.T) {
+	fe, cat := newRecommendationsFrontend(t, []string{"p1", "p2", "p3", "p4", "p5"})
 	got, err := fe.getRecommendations(context.Background(), "u", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -100,8 +100,16 @@ func TestGetRecommendationsKeepsOrderAndFetchesFirstFour(t *testing.T) {
 	if strings.Join(ids, ",") != "p1,p2,p3,p4" {
 		t.Errorf("got %v, want [p1 p2 p3 p4]", ids)
 	}
-	if n := cat.calls.Load(); n != 4 {
-		t.Errorf("GetProduct called %d times, want 4", n)
+	if n := cat.calls.Load(); n != 5 {
+		t.Errorf("GetProduct called %d times, want 5", n)
+	}
+}
+
+func TestGetRecommendationsFailsOnUnknownFifthID(t *testing.T) {
+	fe, _ := newRecommendationsFrontend(t, []string{"p1", "p2", "p3", "p4", "bad5"})
+	got, err := fe.getRecommendations(context.Background(), "u", nil)
+	if got != nil || err == nil || !strings.Contains(err.Error(), "failed to get recommended product info (#bad5)") {
+		t.Errorf("got %v, %v; want nil and the #bad5 failure", got, err)
 	}
 }
 

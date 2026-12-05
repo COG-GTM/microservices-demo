@@ -103,10 +103,9 @@ func (fe *frontendServer) getRecommendations(ctx context.Context, userID string,
 	if err != nil {
 		return nil, err
 	}
+	// Every returned id is fetched, including any beyond the four the UI shows, so an unknown
+	// id past the fourth still drops all recommendations, as the sequential loop did.
 	ids := resp.GetProductIds()
-	if len(ids) > 4 {
-		ids = ids[:4] // take only first four to fit the UI
-	}
 	out := make([]*pb.Product, len(ids))
 	errs := make([]error, len(ids))
 	var wg sync.WaitGroup
@@ -122,6 +121,9 @@ func (fe *frontendServer) getRecommendations(ctx context.Context, userID string,
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to get recommended product info (#%s)", ids[i])
 		}
+	}
+	if len(out) > 4 {
+		out = out[:4] // take only first four to fit the UI
 	}
 	return out, nil
 }
