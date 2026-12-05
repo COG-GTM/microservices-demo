@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	pb "github.com/GoogleCloudPlatform/microservices-demo/src/frontend/genproto"
@@ -102,18 +103,27 @@ func (fe *frontendServer) getRecommendations(ctx context.Context, userID string,
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*pb.Product, len(resp.GetProductIds()))
-	for i, v := range resp.GetProductIds() {
-		p, err := fe.getProduct(ctx, v)
+	ids := resp.GetProductIds()
+	if len(ids) > 4 {
+		ids = ids[:4] // take only first four to fit the UI
+	}
+	out := make([]*pb.Product, len(ids))
+	errs := make([]error, len(ids))
+	var wg sync.WaitGroup
+	for i, v := range ids {
+		wg.Add(1)
+		go func(i int, v string) {
+			defer wg.Done()
+			out[i], errs[i] = fe.getProduct(ctx, v)
+		}(i, v)
+	}
+	wg.Wait()
+	for i, err := range errs {
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed to get recommended product info (#%s)", v)
+			return nil, errors.Wrapf(err, "failed to get recommended product info (#%s)", ids[i])
 		}
-		out[i] = p
 	}
-	if len(out) > 4 {
-		out = out[:4] // take only first four to fit the UI
-	}
-	return out, err
+	return out, nil
 }
 
 func (fe *frontendServer) getAd(ctx context.Context, ctxKeys []string) ([]*pb.Ad, error) {
